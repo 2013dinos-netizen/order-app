@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>에스프레소 라운지 - 실시간 스마트 카페 주문 시스템</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap');
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: #f8f5f0;
+    }
+    .espresso-bg {
+      background: linear-gradient(135deg, #2d1b12 0%, #4a2e1f 100%);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d6cfc7;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="text-stone-800 antialiased">
+
+  <!-- 상단 헤더 -->
+  <header class="espresso-bg text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-950 flex items-center justify-center shadow-inner">
+          <i class="fa-solid fa-mug-hot text-lg"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">에스프레소 라운지</h1>
+          <p class="text-[11px] sm:text-xs text-stone-300">실시간 스마트 카페 주문 시스템 · GitHub Pages Ready</p>
+        </div>
+      </div>
+
+      <!-- 화면 전환 버튼 -->
+      <div class="flex items-center bg-black/25 p-1 rounded-full border border-white/10">
+        <button id="btn-customer" onclick="setView('customer')" class="px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#c59b6d] text-stone-950 shadow transition">
+          <i class="fa-solid fa-store mr-1.5"></i>주문하기 (고객용)
+        </button>
+        <button id="btn-admin" onclick="setView('admin')" class="px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-stone-200 hover:text-white flex items-center transition">
+          <i class="fa-solid fa-sliders mr-1.5"></i>관리자 모드
+          <span id="pending-count-badge" class="ml-1.5 px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-500 text-white hidden">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-stone-700 flex items-center space-x-2.5 text-sm">
+      <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+      <span id="toast-text">처리되었습니다.</span>
+    </div>
+  </div>
+
+  <!-- 메인 영역 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ==================== 고객 화면 ==================== -->
+    <section id="view-customer" class="space-y-6">
+      <!-- 필터 & 검색 -->
+      <div class="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div id="category-tabs" class="flex flex-wrap gap-2">
+          <button onclick="selectCategory('전체')" data-cat="전체" class="cat-tab px-4 py-1.5 rounded-full text-sm font-semibold bg-[#2d1b12] text-white">전체 메뉴</button>
+          <button onclick="selectCategory('커피')" data-cat="커피" class="cat-tab px-4 py-1.5 rounded-full text-sm font-semibold bg-[#f4efe8] text-stone-700 hover:bg-stone-200">커피</button>
+          <button onclick="selectCategory('라떼/논커피')" data-cat="라떼/논커피" class="cat-tab px-4 py-1.5 rounded-full text-sm font-semibold bg-[#f4efe8] text-stone-700 hover:bg-stone-200">라떼/논커피</button>
+          <button onclick="selectCategory('스무디/에이드')" data-cat="스무디/에이드" class="cat-tab px-4 py-1.5 rounded-full text-sm font-semibold bg-[#f4efe8] text-stone-700 hover:bg-stone-200">스무디/에이드</button>
+        </div>
+
+        <div class="relative w-full md:w-64">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-sm"></i>
+          <input id="menu-search" type="text" oninput="renderMenus()" placeholder="메뉴 검색..." class="w-full pl-9 pr-4 py-2 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-amber-700 outline-none text-sm" />
+        </div>
+      </div>
+
+      <!-- 메뉴 카드 목록 -->
+      <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- 장바구니 카드 -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 bg-[#faf6f0] border-b border-stone-200/70 flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-basket-shopping text-amber-900"></i>
+            <h2 class="font-bold text-base text-stone-900">장바구니</h2>
+            <span id="cart-badge" class="px-2 py-0.5 text-xs font-bold rounded-full bg-[#2d1b12] text-white">0</span>
+          </div>
+          <button onclick="clearCart()" class="text-xs text-stone-500 hover:text-red-600 underline">전체 비우기</button>
+        </div>
+
+        <div id="cart-list" class="p-5 space-y-3"></div>
+
+        <div class="p-5 bg-[#fcfaf7] border-t border-stone-200/70 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">주문자 성함 / 닉네임 *</label>
+              <input id="order-customer" type="text" placeholder="예: 김커피 (픽업 시 호명)" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white focus:border-amber-700 outline-none text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">요청사항 (선택)</label>
+              <input id="order-memo" type="text" placeholder="예: 얼음 적게, 캐리어 담아주세요" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white focus:border-amber-700 outline-none text-sm" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-2">
+            <span class="text-sm font-semibold text-stone-600">총 결제 예정 금액</span>
+            <span id="cart-total" class="text-2xl font-extrabold text-stone-900">0원</span>
+          </div>
+
+          <button onclick="placeOrder()" class="w-full py-3.5 rounded-xl espresso-bg hover:opacity-95 text-white font-bold text-sm shadow transition flex items-center justify-center space-x-2">
+            <i class="fa-solid fa-circle-check"></i>
+            <span>주문하기</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 실시간 주문 현황 -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 espresso-bg text-white flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-bell-concierge text-amber-300"></i>
+            <h2 class="font-bold text-sm sm:text-base">실시간 주문 현황 (매장 전체/내 주문)</h2>
+          </div>
+          <span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-white/15 tracking-wider">LIVE</span>
+        </div>
+        <div id="customer-orders" class="p-5 space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 관리자 화면 ==================== -->
+    <section id="view-admin" class="hidden space-y-6">
+      <!-- 요약 카드 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs">
+          <p class="text-xs text-stone-500 font-medium">접수 대기</p>
+          <p id="admin-stat-pending" class="text-2xl font-extrabold text-red-600 mt-1">0건</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs">
+          <p class="text-xs text-stone-500 font-medium">제조 중</p>
+          <p id="admin-stat-making" class="text-2xl font-extrabold text-amber-600 mt-1">0건</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs">
+          <p class="text-xs text-stone-500 font-medium">유효 주문 매출</p>
+          <p id="admin-stat-sales" class="text-2xl font-extrabold text-stone-900 mt-1">0원</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs">
+          <p class="text-xs text-stone-500 font-medium">품절 / 재고 5개 이하</p>
+          <p id="admin-stat-low" class="text-2xl font-extrabold text-indigo-600 mt-1">0종</p>
+        </div>
+      </div>
+
+      <!-- 관리자 서브탭 & 데이터 초기화 -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex gap-2">
+          <button id="sub-orders" onclick="setAdminTab('orders')" class="px-4 py-2 rounded-xl text-sm font-bold bg-[#2d1b12] text-white">
+            <i class="fa-solid fa-receipt mr-1.5"></i>주문 상태 관리
+          </button>
+          <button id="sub-menus" onclick="setAdminTab('menus')" class="px-4 py-2 rounded-xl text-sm font-bold bg-white text-stone-700 border border-stone-200 hover:bg-stone-50">
+            <i class="fa-solid fa-boxes-stacked mr-1.5"></i>메뉴 및 재고 CRUD
+          </button>
+        </div>
+        <button onclick="resetAllData()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-stone-500 border border-stone-200 hover:bg-stone-100">
+          <i class="fa-solid fa-rotate-left mr-1"></i>기본 데이터 초기화
+        </button>
+      </div>
+
+      <!-- 주문 관리 -->
+      <div id="admin-orders-box" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-lg">접수된 주문 목록</h3>
+          <select id="admin-status-filter" onchange="renderAdminOrders()" class="px-3 py-1.5 rounded-xl border border-stone-200 bg-white text-sm outline-none">
+            <option value="ALL">전체 상태</option>
+            <option value="접수대기">접수대기</option>
+            <option value="제조중">제조중</option>
+            <option value="픽업완료">픽업완료</option>
+            <option value="취소">취소</option>
+          </select>
+        </div>
+        <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- 메뉴 & 재고 CRUD -->
+      <div id="admin-menus-box" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-lg">메뉴 및 재고 관리</h3>
+          <button onclick="openMenuModal()" class="px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-sm font-bold shadow-xs">
+            <i class="fa-solid fa-plus mr-1.5"></i>새 메뉴 추가
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-stone-50 border-b border-stone-200 text-xs font-bold text-stone-500">
+                <th class="py-3 px-4">메뉴명</th>
+                <th class="py-3 px-4">카테고리</th>
+                <th class="py-3 px-4">가격</th>
+                <th class="py-3 px-4">옵션</th>
+                <th class="py-3 px-4">재고</th>
+                <th class="py-3 px-4 text-right">관리</th>
+              </tr>
+            </thead>
+            <tbody id="admin-menu-rows" class="divide-y divide-stone-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 옵션 선택 모달 -->
+  <div id="option-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div class="flex justify-between items-start">
+        <div>
+          <span id="opt-cat" class="text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">카테고리</span>
+          <h3 id="opt-name" class="text-xl font-bold mt-1.5">메뉴명</h3>
+          <p id="opt-desc" class="text-xs text-stone-500 mt-1">설명</p>
+        </div>
+        <button onclick="closeOptionModal()" class="text-stone-400 hover:text-stone-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div>
+        <p class="text-xs font-bold text-stone-600 mb-2">온도 선택</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="pick-hot" type="button" onclick="pickTemp('HOT')" class="py-2.5 rounded-xl border text-sm font-bold">HOT</button>
+          <button id="pick-iced" type="button" onclick="pickTemp('ICED')" class="py-2.5 rounded-xl border text-sm font-bold">ICED</button>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-xs font-bold text-stone-600 mb-2">사이즈 선택</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="pick-reg" type="button" onclick="pickSize('Regular')" class="py-2.5 rounded-xl border text-sm font-bold">Regular (+0원)</button>
+          <button id="pick-lrg" type="button" onclick="pickSize('Large')" class="py-2.5 rounded-xl border text-sm font-bold">Large (+500원)</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-stone-100">
+        <span class="text-sm font-semibold">수량 (가능: <span id="opt-avail" class="text-amber-800 font-bold">0</span>개)</span>
+        <div class="flex items-center space-x-3">
+          <button onclick="stepModalQty(-1)" class="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">-</button>
+          <span id="opt-qty" class="font-bold w-6 text-center">1</span>
+          <button onclick="stepModalQty(1)" class="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">+</button>
+        </div>
+      </div>
+
+      <button onclick="addSelectedToCart()" class="w-full py-3 rounded-xl espresso-bg text-white font-bold text-sm">
+        <span id="opt-price-label">0원</span> 장바구니 담기
+      </button>
+    </div>
+  </div>
+
+  <!-- 관리자 메뉴 등록/수정 모달 -->
+  <div id="menu-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="menu-modal-title" class="text-lg font-bold">새 메뉴 추가</h3>
+        <button onclick="closeMenuModal()" class="text-stone-400 hover:text-stone-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <form onsubmit="saveMenuItem(event)" class="space-y-3.5">
+        <input id="m-id" type="hidden" />
+        <div>
+          <label class="block text-xs font-bold text-stone-600 mb-1">메뉴명 *</label>
+          <input id="m-name" type="text" required placeholder="예: 카페모카" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-amber-700" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-stone-600 mb-1">카테고리</label>
+            <select id="m-cat" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-amber-700">
+              <option value="커피">커피</option>
+              <option value="라떼/논커피">라떼/논커피</option>
+              <option value="스무디/에이드">스무디/에이드</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-stone-600 mb-1">온도 옵션</label>
+            <select id="m-temp" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-amber-700">
+              <option value="BOTH">HOT / ICED</option>
+              <option value="ICED_ONLY">ICED 전용</option>
+              <option value="HOT_ONLY">HOT 전용</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-stone-600 mb-1">기본 가격 (원) *</label>
+            <input id="m-price" type="number" required min="500" step="100" placeholder="4500" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-amber-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-stone-600 mb-1">재고 수량 *</label>
+            <input id="m-stock" type="number" required min="0" placeholder="20" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-amber-700" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-stone-600 mb-1">설명</label>
+          <input id="m-desc" type="text" placeholder="음료 특징을 간단히 적어주세요" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-amber-700" />
+        </div>
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="closeMenuModal()" class="flex-1 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-sm font-bold">취소</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-sm font-bold">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const SEED_MENUS = [
+      { id: 'm1', name: '아메리카노', category: '커피', price: 4000, stock: 25, tempType: 'BOTH', desc: '고소한 균형감과 깔끔한 여운의 기본 에스프레소 아메리카노' },
+      { id: 'm2', name: '카페라떼', category: '커피', price: 4500, stock: 18, tempType: 'BOTH', desc: '부드러운 스팀 밀크와 에스프레소가 어우러진 클래식 라떼' },
+      { id: 'm3', name: '바닐라라떼', category: '커피', price: 5000, stock: 15, tempType: 'BOTH', desc: '은은한 바닐라 풍미가 감도는 달콤하고 부드러운 라떼' },
+      { id: 'm4', name: '콜드브루', category: '커피', price: 4800, stock: 10, tempType: 'ICED_ONLY', desc: '차가운 물로 천천히 추출해 산뜻하고 묵직한 콜드브루' },
+      { id: 'm5', name: '말차라떼', category: '라떼/논커피', price: 5500, stock: 6, tempType: 'BOTH', desc: '진한 말차 파우더와 우유가 조화된 논커피 라떼' },
+      { id: 'm6', name: '딸기스무디', category: '스무디/에이드', price: 6000, stock: 8, tempType: 'ICED_ONLY', desc: '상큼한 딸기 베이스를 시원하게 갈아 만든 스무디' }
+    ];
+
+    const KEYS = {
+      MENUS: 'gh_cafe_menus_v1',
+      ORDERS: 'gh_cafe_orders_v1'
+    };
+
+    let menus = [];
+    let orders = [];
+    let cart = [];
+    let activeCategory = '전체';
+
+    let pickedMenu = null;
+    let pickedTemp = 'ICED';
+    let pickedSize = 'Regular';
+    let pickedQty = 1;
+
+    function loadStorage() {
+      try {
+        const rawMenus = localStorage.getItem(KEYS.MENUS);
+        const parsedMenus = rawMenus ? JSON.parse(rawMenus) : null;
+        menus = Array.isArray(parsedMenus) && parsedMenus.length > 0
+          ? parsedMenus
+          : JSON.parse(JSON.stringify(SEED_MENUS));
+        localStorage.setItem(KEYS.MENUS, JSON.stringify(menus));
+      } catch (e) {
+        menus = JSON.parse(JSON.stringify(SEED_MENUS));
+      }
+
+      try {
+        const rawOrders = localStorage.getItem(KEYS.ORDERS);
+        const parsedOrders = rawOrders ? JSON.parse(rawOrders) : [];
+        orders = Array.isArray(parsedOrders) ? parsedOrders : [];
+      } catch (e) {
+        orders = [];
+      }
+    }
+
+    function persistMenus() {
+      localStorage.setItem(KEYS.MENUS, JSON.stringify(menus));
+    }
+
+    function persistOrders() {
+      localStorage.setItem(KEYS.ORDERS, JSON.stringify(orders));
+    }
+
+    function toast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      const icon = document.getElementById('toast-icon');
+      document.getElementById('toast-text').textContent = msg;
+      icon.className = isErr
+        ? 'fa-solid fa-circle-exclamation text-red-400'
+        : 'fa-solid fa-circle-check text-emerald-400';
+      el.classList.remove('translate-y-24', 'opacity-0');
+      setTimeout(() => el.classList.add('translate-y-24', 'opacity-0'), 2400);
+    }
+
+    function setView(view) {
+      const isCust = view === 'customer';
+      document.getElementById('view-customer').classList.toggle('hidden', !isCust);
+      document.getElementById('view-admin').classList.toggle('hidden', isCust);
+
+      document.getElementById('btn-customer').className = isCust
+        ? 'px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#c59b6d] text-stone-950 shadow transition'
+        : 'px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-stone-200 hover:text-white transition';
+
+      document.getElementById('btn-admin').className = !isCust
+        ? 'px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#c59b6d] text-stone-950 shadow flex items-center transition'
+        : 'px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-stone-200 hover:text-white flex items-center transition';
+
+      renderAll();
+    }
+
+    function setAdminTab(tab) {
+      const isOrders = tab === 'orders';
+      document.getElementById('admin-orders-box').classList.toggle('hidden', !isOrders);
+      document.getElementById('admin-menus-box').classList.toggle('hidden', isOrders);
+
+      document.getElementById('sub-orders').className = isOrders
+        ? 'px-4 py-2 rounded-xl text-sm font-bold bg-[#2d1b12] text-white'
+        : 'px-4 py-2 rounded-xl text-sm font-bold bg-white text-stone-700 border border-stone-200 hover:bg-stone-50';
+
+      document.getElementById('sub-menus').className = !isOrders
+        ? 'px-4 py-2 rounded-xl text-sm font-bold bg-[#2d1b12] text-white'
+        : 'px-4 py-2 rounded-xl text-sm font-bold bg-white text-stone-700 border border-stone-200 hover:bg-stone-50';
+    }
+
+    function selectCategory(cat) {
+      activeCategory = cat;
+      document.querySelectorAll('.cat-tab').forEach(btn => {
+        const active = btn.dataset.cat === cat;
+        btn.className = active
+          ? 'cat-tab px-4 py-1.5 rounded-full text-sm font-semibold bg-[#2d1b12] text-white'
+          : 'cat-tab px-4 py-1.5 rounded-full text-sm font-semibold bg-[#f4efe8] text-stone-700 hover:bg-stone-200';
+      });
+      renderMenus();
+    }
+
+    function renderMenus() {
+      const grid = document.getElementById('menu-grid');
+      const q = document.getElementById('menu-search').value.trim().toLowerCase();
+
+      const list = menus.filter(m => {
+        const catOk = activeCategory === '전체' || m.category === activeCategory;
+        const qOk = !q || m.name.toLowerCase().includes(q) || (m.desc || '').toLowerCase().includes(q);
+        return catOk && qOk;
+      });
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white p-10 rounded-2xl border border-stone-200 text-center text-stone-400 text-sm">표시할 메뉴가 없습니다.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(m => {
+        const soldOut = m.stock <= 0;
+        const optText = m.tempType === 'ICED_ONLY' ? 'ICED ONLY' : m.tempType === 'HOT_ONLY' ? 'HOT ONLY' : 'HOT / ICED';
+        return `
+          <div onclick="${soldOut ? '' : `openOptionModal('${m.id}')`}"
+               class="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col justify-between transition ${soldOut ? 'opacity-60 cursor-not-allowed' : 'hover:border-amber-700 hover:shadow-md cursor-pointer'}">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-bold text-amber-900 bg-amber-100/80 px-2.5 py-0.5 rounded-full">${m.category}</span>
+                <span class="text-[11px] font-semibold text-stone-500">${optText}</span>
+              </div>
+              <h3 class="font-bold text-base text-stone-900">${m.name}</h3>
+              <p class="text-xs text-stone-500 mt-1 line-clamp-2">${m.desc || '정성껏 준비한 음료입니다.'}</p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
+              <span class="font-extrabold text-base text-stone-900">${m.price.toLocaleString()}원</span>
+              ${soldOut
+                ? '<span class="text-xs font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-lg">품절</span>'
+                : `<span class="text-xs text-stone-500">재고 <strong class="text-stone-800">${m.stock}</strong>개</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openOptionModal(menuId) {
+      const menu = menus.find(m => m.id === menuId);
+      if (!menu || menu.stock <= 0) return;
+
+      const inCart = cart.filter(c => c.menuId === menuId).reduce((s, x) => s + x.qty, 0);
+      const avail = menu.stock - inCart;
+      if (avail <= 0) {
+        toast('남은 재고가 모두 장바구니에 담겨 있습니다.', true);
+        return;
+      }
+
+      pickedMenu = menu;
+      pickedTemp = menu.tempType === 'HOT_ONLY' ? 'HOT' : 'ICED';
+      pickedSize = 'Regular';
+      pickedQty = 1;
+
+      document.getElementById('opt-cat').textContent = menu.category;
+      document.getElementById('opt-name').textContent = menu.name;
+      document.getElementById('opt-desc').textContent = menu.desc || '';
+      document.getElementById('opt-avail').textContent = avail;
+
+      syncOptionModal();
+      const modal = document.getElementById('option-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeOptionModal() {
+      const modal = document.getElementById('option-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function pickTemp(t) {
+      if (!pickedMenu) return;
+      if (pickedMenu.tempType === 'ICED_ONLY' && t === 'HOT') return;
+      if (pickedMenu.tempType === 'HOT_ONLY' && t === 'ICED') return;
+      pickedTemp = t;
+      syncOptionModal();
+    }
+
+    function pickSize(s) {
+      pickedSize = s;
+      syncOptionModal();
+    }
+
+    function stepModalQty(d) {
+      if (!pickedMenu) return;
+      const inCart = cart.filter(c => c.menuId === pickedMenu.id).reduce((s, x) => s + x.qty, 0);
+      const max = pickedMenu.stock - inCart;
+      const next = pickedQty + d;
+      if (next >= 1 && next <= max) {
+        pickedQty = next;
+        syncOptionModal();
+      }
+    }
+
+    function syncOptionModal() {
+      const hotBtn = document.getElementById('pick-hot');
+      const icedBtn = document.getElementById('pick-iced');
+      const regBtn = document.getElementById('pick-reg');
+      const lrgBtn = document.getElementById('pick-lrg');
+
+      hotBtn.disabled = pickedMenu.tempType === 'ICED_ONLY';
+      icedBtn.disabled = pickedMenu.tempType === 'HOT_ONLY';
+
+      hotBtn.className = `py-2.5 rounded-xl border text-sm font-bold ${
+        hotBtn.disabled ? 'opacity-35 cursor-not-allowed bg-stone-100' :
+        pickedTemp === 'HOT' ? 'border-red-500 bg-red-50 text-red-700' : 'border-stone-200 text-stone-600'
+      }`;
+      icedBtn.className = `py-2.5 rounded-xl border text-sm font-bold ${
+        icedBtn.disabled ? 'opacity-35 cursor-not-allowed bg-stone-100' :
+        pickedTemp === 'ICED' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-stone-200 text-stone-600'
+      }`;
+
+      regBtn.className = `py-2.5 rounded-xl border text-sm font-bold ${
+        pickedSize === 'Regular' ? 'border-amber-800 bg-amber-50 text-amber-950' : 'border-stone-200 text-stone-600'
+      }`;
+      lrgBtn.className = `py-2.5 rounded-xl border text-sm font-bold ${
+        pickedSize === 'Large' ? 'border-amber-800 bg-amber-50 text-amber-950' : 'border-stone-200 text-stone-600'
+      }`;
+
+      document.getElementById('opt-qty').textContent = pickedQty;
+      const unit = pickedMenu.price + (pickedSize === 'Large' ? 500 : 0);
+      document.getElementById('opt-price-label').textContent = `${(unit * pickedQty).toLocaleString()}원`;
+    }
+
+    function addSelectedToCart() {
+      if (!pickedMenu) return;
+      const unit = pickedMenu.price + (pickedSize === 'Large' ? 500 : 0);
+      const found = cart.find(c => c.menuId === pickedMenu.id && c.temp === pickedTemp && c.size === pickedSize);
+      if (found) {
+        found.qty += pickedQty;
+      } else {
+        cart.push({
+          cid: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          menuId: pickedMenu.id,
+          name: pickedMenu.name,
+          temp: pickedTemp,
+          size: pickedSize,
+          unitPrice: unit,
+          qty: pickedQty
+        });
+      }
+      closeOptionModal();
+      renderCart();
+      toast(`${pickedMenu.name} (${pickedTemp} · ${pickedSize}) 담김`);
+    }
+
+    function renderCart() {
+      const list = document.getElementById('cart-list');
+      const totalQty = cart.reduce((s, x) => s + x.qty, 0);
+      document.getElementById('cart-badge').textContent = totalQty;
+
+      if (cart.length === 0) {
+        list.innerHTML = `
+          <div class="py-8 text-center text-stone-400">
+            <p class="text-sm font-medium">장바구니가 비어있습니다.</p>
+            <p class="text-xs mt-1">원하시는 음료를 선택해 담아주세요!</p>
+          </div>
+        `;
+        document.getElementById('cart-total').textContent = '0원';
+        return;
+      }
+
+      let sum = 0;
+      list.innerHTML = cart.map(item => {
+        const sub = item.unitPrice * item.qty;
+        sum += sub;
+        return `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200/70 gap-3">
+            <div>
+              <p class="font-bold text-sm text-stone-900">${item.name}</p>
+              <p class="text-xs text-stone-500">${item.temp} · ${item.size} · ${item.unitPrice.toLocaleString()}원</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="changeCartQty('${item.cid}', -1)" class="w-7 h-7 rounded-lg bg-white border border-stone-200 font-bold text-xs">-</button>
+              <span class="text-xs font-bold w-4 text-center">${item.qty}</span>
+              <button onclick="changeCartQty('${item.cid}', 1)" class="w-7 h-7 rounded-lg bg-white border border-stone-200 font-bold text-xs">+</button>
+              <span class="font-bold text-sm w-20 text-right">${sub.toLocaleString()}원</span>
+              <button onclick="removeCartItem('${item.cid}')" class="text-stone-400 hover:text-red-600 ml-1"><i class="fa-solid fa-trash text-xs"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('cart-total').textContent = `${sum.toLocaleString()}원`;
+    }
+
+    function changeCartQty(cid, d) {
+      const item = cart.find(c => c.cid === cid);
+      if (!item) return;
+      if (d > 0) {
+        const menu = menus.find(m => m.id === item.menuId);
+        const totalForMenu = cart.filter(c => c.menuId === item.menuId).reduce((s, x) => s + x.qty, 0);
+        if (!menu || totalForMenu + d > menu.stock) {
+          toast('재고가 부족합니다.', true);
+          return;
+        }
+      }
+      item.qty += d;
+      if (item.qty <= 0) cart = cart.filter(c => c.cid !== cid);
+      renderCart();
+    }
+
+    function removeCartItem(cid) {
+      cart = cart.filter(c => c.cid !== cid);
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      renderCart();
+    }
+
+    function placeOrder() {
+      if (cart.length === 0) {
+        toast('장바구니가 비어 있습니다.', true);
+        return;
+      }
+
+      const needByMenu = {};
+      for (const item of cart) {
+        needByMenu[item.menuId] = (needByMenu[item.menuId] || 0) + item.qty;
+      }
+
+      for (const [menuId, needQty] of Object.entries(needByMenu)) {
+        const m = menus.find(x => x.id === menuId);
+        if (!m || m.stock < needQty) {
+          toast(`'${m ? m.name : '메뉴'}' 재고가 부족합니다.`, true);
+          return;
+        }
+      }
+
+      for (const [menuId, needQty] of Object.entries(needByMenu)) {
+        const m = menus.find(x => x.id === menuId);
+        m.stock -= needQty;
+      }
+
+      const customer = document.getElementById('order-customer').value.trim() || '방문고객';
+      const memo = document.getElementById('order-memo').value.trim();
+      const total = cart.reduce((s, x) => s + x.unitPrice * x.qty, 0);
+
+      const newOrder = {
+        id: 'ORD-' + (101 + orders.length),
+        customer,
+        memo,
+        items: JSON.parse(JSON.stringify(cart)),
+        total,
+        status: '접수대기',
+        time: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      };
+
+      orders.unshift(newOrder);
+      cart = [];
+      document.getElementById('order-memo').value = '';
+
+      persistMenus();
+      persistOrders();
+      renderAll();
+      toast(`주문 접수 완료 (${newOrder.id})`);
+    }
+
+    function statusBadge(st) {
+      if (st === '접수대기') return 'bg-red-100 text-red-700';
+      if (st === '제조중') return 'bg-amber-100 text-amber-800';
+      if (st === '픽업완료') return 'bg-emerald-100 text-emerald-700';
+      return 'bg-stone-200 text-stone-600';
+    }
+
+    function renderCustomerOrders() {
+      const box = document.getElementById('customer-orders');
+      if (orders.length === 0) {
+        box.innerHTML = `<p class="text-sm text-stone-400 text-center py-4">아직 접수된 주문이 없습니다.</p>`;
+        return;
+      }
+      box.innerHTML = orders.map(o => {
+        const summary = o.items.map(i => `${i.name}(${i.temp[0]}) x${i.qty}`).join(', ');
+        return `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200/70 gap-3">
+            <div>
+              <div class="flex items-center gap-2 text-sm">
+                <span class="font-bold">${o.id}</span>
+                <span class="font-semibold text-stone-700">${o.customer}</span>
+                <span class="text-xs text-stone-400">${o.time}</span>
+              </div>
+              <p class="text-xs text-stone-500 mt-0.5">${summary}</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold shrink-0 ${statusBadge(o.status)}">${o.status}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAdminStats() {
+      const pending = orders.filter(o => o.status === '접수대기').length;
+      const making = orders.filter(o => o.status === '제조중').length;
+      const sales = orders.filter(o => o.status !== '취소').reduce((s, o) => s + o.total, 0);
+      const low = menus.filter(m => m.stock <= 5).length;
+
+      document.getElementById('admin-stat-pending').textContent = `${pending}건`;
+      document.getElementById('admin-stat-making').textContent = `${making}건`;
+      document.getElementById('admin-stat-sales').textContent = `${sales.toLocaleString()}원`;
+      document.getElementById('admin-stat-low').textContent = `${low}종`;
+
+      const badge = document.getElementById('pending-count-badge');
+      badge.textContent = pending;
+      badge.classList.toggle('hidden', pending === 0);
+    }
+
+    function renderAdminOrders() {
+      const grid = document.getElementById('admin-orders-grid');
+      const filter = document.getElementById('admin-status-filter').value;
+      const list = filter === 'ALL' ? orders : orders.filter(o => o.status === filter);
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl border border-stone-200 text-center text-stone-400 text-sm">주문 내역이 없습니다.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(o => `
+        <div class="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between pb-2.5 border-b border-stone-100">
+              <div>
+                <span class="font-bold text-sm">${o.id}</span>
+                <span class="text-sm font-semibold text-amber-900 ml-1">${o.customer}</span>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${statusBadge(o.status)}">${o.status}</span>
+            </div>
+            <ul class="mt-3 space-y-1 text-sm">
+              ${o.items.map(i => `<li class="flex justify-between"><span>${i.name} <span class="text-xs text-stone-400">(${i.temp}/${i.size})</span></span><span class="font-bold">x${i.qty}</span></li>`).join('')}
+            </ul>
+            ${o.memo ? `<p class="mt-3 text-xs bg-amber-50 text-amber-900 p-2 rounded-lg">${o.memo}</p>` : ''}
+          </div>
+
+          <div class="pt-3 border-t border-stone-100 space-y-2">
+            <div class="flex justify-between text-xs text-stone-500">
+              <span>${o.time}</span>
+              <span class="font-extrabold text-sm text-stone-900">${o.total.toLocaleString()}원</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button onclick="changeOrderStatus('${o.id}', '접수대기')" class="py-1.5 rounded-lg text-xs font-bold border ${o.status === '접수대기' ? 'bg-red-600 text-white border-red-600' : 'border-stone-200 hover:bg-stone-50'}">대기</button>
+              <button onclick="changeOrderStatus('${o.id}', '제조중')" class="py-1.5 rounded-lg text-xs font-bold border ${o.status === '제조중' ? 'bg-amber-500 text-white border-amber-500' : 'border-stone-200 hover:bg-stone-50'}">제조중</button>
+              <button onclick="changeOrderStatus('${o.id}', '픽업완료')" class="py-1.5 rounded-lg text-xs font-bold border ${o.status === '픽업완료' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-stone-200 hover:bg-stone-50'}">완료</button>
+              <button onclick="changeOrderStatus('${o.id}', '취소')" class="py-1.5 rounded-lg text-xs font-bold border ${o.status === '취소' ? 'bg-stone-700 text-white border-stone-700' : 'border-stone-200 hover:bg-stone-50'}">취소</button>
+            </div>
+            <button onclick="deleteOrder('${o.id}')" class="w-full py-1 text-xs text-stone-400 hover:text-red-600">주문 삭제</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function changeOrderStatus(orderId, nextStatus) {
+      const o = orders.find(x => x.id === orderId);
+      if (!o || o.status === nextStatus) return;
+
+      if (o.status !== '취소' && nextStatus === '취소') {
+        o.items.forEach(i => {
+          const m = menus.find(x => x.id === i.menuId);
+          if (m) m.stock += i.qty;
+        });
+        persistMenus();
+      } else if (o.status === '취소' && nextStatus !== '취소') {
+        o.items.forEach(i => {
+          const m = menus.find(x => x.id === i.menuId);
+          if (m) m.stock = Math.max(0, m.stock - i.qty);
+        });
+        persistMenus();
+      }
+
+      o.status = nextStatus;
+      persistOrders();
+      renderAll();
+      toast(`${orderId} → ${nextStatus}`);
+    }
+
+    function deleteOrder(orderId) {
+      if (!confirm('이 주문 내역을 삭제할까요?')) return;
+      orders = orders.filter(x => x.id !== orderId);
+      persistOrders();
+      renderAll();
+      toast('주문이 삭제되었습니다.');
+    }
+
+    function renderAdminMenus() {
+      const tbody = document.getElementById('admin-menu-rows');
+      tbody.innerHTML = menus.map(m => {
+        const opt = m.tempType === 'ICED_ONLY' ? 'ICED 전용' : m.tempType === 'HOT_ONLY' ? 'HOT 전용' : 'HOT / ICED';
+        const stockView = m.stock === 0
+          ? `<span class="text-red-600 font-bold">0개 (품절)</span>`
+          : m.stock <= 5
+          ? `<span class="text-amber-600 font-bold">${m.stock}개</span>`
+          : `<span class="font-bold">${m.stock}개</span>`;
+
+        return `
+          <tr class="hover:bg-stone-50/70">
+            <td class="py-3 px-4 font-bold">${m.name}</td>
+            <td class="py-3 px-4 text-stone-600">${m.category}</td>
+            <td class="py-3 px-4 font-semibold">${m.price.toLocaleString()}원</td>
+            <td class="py-3 px-4 text-xs text-stone-500">${opt}</td>
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-2">
+                <button onclick="stepStock('${m.id}', -1)" class="w-6 h-6 rounded bg-stone-200 hover:bg-stone-300 font-bold text-xs">-</button>
+                <span class="min-w-[68px] text-center">${stockView}</span>
+                <button onclick="stepStock('${m.id}', 1)" class="w-6 h-6 rounded bg-stone-200 hover:bg-stone-300 font-bold text-xs">+</button>
+                <button onclick="stepStock('${m.id}', 10)" class="px-2 h-6 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">+10</button>
+              </div>
+            </td>
+            <td class="py-3 px-4 text-right space-x-1">
+              <button onclick="openMenuModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold">수정</button>
+              <button onclick="removeMenu('${m.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold">삭제</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function stepStock(menuId, d) {
+      const m = menus.find(x => x.id === menuId);
+      if (!m) return;
+      m.stock = Math.max(0, m.stock + d);
+      persistMenus();
+      renderAll();
+    }
+
+    function openMenuModal(menuId = null) {
+      const modal = document.getElementById('menu-modal');
+      if (menuId) {
+        const m = menus.find(x => x.id === menuId);
+        document.getElementById('menu-modal-title').textContent = '메뉴 수정';
+        document.getElementById('m-id').value = m.id;
+        document.getElementById('m-name').value = m.name;
+        document.getElementById('m-cat').value = m.category;
+        document.getElementById('m-temp').value = m.tempType;
+        document.getElementById('m-price').value = m.price;
+        document.getElementById('m-stock').value = m.stock;
+        document.getElementById('m-desc').value = m.desc || '';
+      } else {
+        document.getElementById('menu-modal-title').textContent = '새 메뉴 추가';
+        document.getElementById('m-id').value = '';
+        document.getElementById('m-name').value = '';
+        document.getElementById('m-cat').value = '커피';
+        document.getElementById('m-temp').value = 'BOTH';
+        document.getElementById('m-price').value = '';
+        document.getElementById('m-stock').value = '15';
+        document.getElementById('m-desc').value = '';
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeMenuModal() {
+      const modal = document.getElementById('menu-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveMenuItem(e) {
+      e.preventDefault();
+      const id = document.getElementById('m-id').value;
+      const name = document.getElementById('m-name').value.trim();
+      const category = document.getElementById('m-cat').value;
+      const tempType = document.getElementById('m-temp').value;
+      const price = parseInt(document.getElementById('m-price').value, 10);
+      const stock = parseInt(document.getElementById('m-stock').value, 10);
+      const desc = document.getElementById('m-desc').value.trim();
+
+      if (!name || isNaN(price) || isNaN(stock)) return;
+
+      if (id) {
+        const idx = menus.findIndex(x => x.id === id);
+        if (idx !== -1) {
+          menus[idx] = { ...menus[idx], name, category, tempType, price, stock, desc };
+          toast(`'${name}' 수정 완료`);
+        }
+      } else {
+        menus.push({ id: 'm_' + Date.now(), name, category, tempType, price, stock, desc });
+        toast(`'${name}' 추가 완료`);
+      }
+
+      persistMenus();
+      closeMenuModal();
+      renderAll();
+    }
+
+    function removeMenu(menuId) {
+      const m = menus.find(x => x.id === menuId);
+      if (!m) return;
+      if (!confirm(`'${m.name}' 메뉴를 삭제할까요?`)) return;
+      menus = menus.filter(x => x.id !== menuId);
+      cart = cart.filter(c => c.menuId !== menuId);
+      persistMenus();
+      renderAll();
+      toast('메뉴가 삭제되었습니다.');
+    }
+
+    function resetAllData() {
+      if (!confirm('메뉴 재고와 주문 내역을 초기 상태로 되돌릴까요?')) return;
+      menus = JSON.parse(JSON.stringify(SEED_MENUS));
+      orders = [];
+      cart = [];
+      persistMenus();
+      persistOrders();
+      renderAll();
+      toast('초기 데이터로 복원되었습니다.');
+    }
+
+    function renderAll() {
+      renderMenus();
+      renderCart();
+      renderCustomerOrders();
+      renderAdminStats();
+      renderAdminOrders();
+      renderAdminMenus();
+    }
+
+    loadStorage();
+    renderAll();
+  </script>
+</body>
+</html>
